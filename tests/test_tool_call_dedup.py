@@ -1,4 +1,5 @@
 """Tests for tool-call-dedup-py."""
+
 import pytest
 from tool_call_dedup import DedupFilter, DuplicateToolCall
 
@@ -107,3 +108,47 @@ def test_check_returns_hash():
     h = dedup.check("t", {"x": 1})
     assert isinstance(h, str)
     assert len(h) == 64
+
+
+def test_wrap_positional_args_distinct():
+    """Different positional arguments must not be treated as duplicates."""
+    dedup = DedupFilter()
+
+    @dedup.wrap("search")
+    def search(query=None):
+        return query
+
+    assert search("python") == "python"
+    # Different positional value — must be allowed.
+    assert search("java") == "java"
+    # Same positional value — must raise.
+    with pytest.raises(DuplicateToolCall):
+        search("python")
+
+
+def test_wrap_positional_and_keyword_equivalent():
+    """A positional call and an equivalent keyword call are the same call."""
+    dedup = DedupFilter()
+
+    @dedup.wrap("search")
+    def search(query=None):
+        return query
+
+    search("python")
+    with pytest.raises(DuplicateToolCall):
+        search(query="python")
+
+
+def test_wrap_multiple_positional_args():
+    dedup = DedupFilter()
+
+    @dedup.wrap("op")
+    def op(a, b):
+        return a + b
+
+    assert op(1, 2) == 3
+    assert op(2, 3) == 5  # different args — allowed
+    with pytest.raises(DuplicateToolCall):
+        op(1, 2)  # duplicate
+    with pytest.raises(DuplicateToolCall):
+        op(a=1, b=2)  # equivalent to op(1, 2)

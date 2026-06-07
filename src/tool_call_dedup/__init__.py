@@ -23,8 +23,12 @@ class DuplicateToolCall(Exception):
 
 def _hash_call(tool_name: str, args: dict) -> str:
     """Compute a stable SHA-256 hash of (tool_name, args)."""
-    payload = json.dumps({"tool": tool_name, "args": args}, sort_keys=True,
-                         ensure_ascii=False, default=str)
+    payload = json.dumps(
+        {"tool": tool_name, "args": args},
+        sort_keys=True,
+        ensure_ascii=False,
+        default=str,
+    )
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
@@ -53,7 +57,9 @@ class DedupFilter:
     """
 
     _seen: set = field(default_factory=set, init=False, repr=False)
-    _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+    _lock: threading.Lock = field(
+        default_factory=threading.Lock, init=False, repr=False
+    )
 
     def check(self, tool_name: str, args: dict | None = None) -> str:
         """
@@ -102,15 +108,35 @@ class DedupFilter:
             return len(self._seen)
 
     def wrap(self, tool_name: str) -> Callable:
-        """Decorator that applies duplicate detection to a tool function."""
+        """Decorator that applies duplicate detection to a tool function.
+
+        Positional and keyword arguments are normalized against the wrapped
+        function's signature so that ``f("x")`` and ``f(query="x")`` are
+        treated as the same call, and calls with different positional
+        arguments are correctly distinguished.
+        """
         import functools
+        import inspect
 
         def decorator(fn: Callable) -> Callable:
+            try:
+                sig = inspect.signature(fn)
+            except (TypeError, ValueError):
+                sig = None
+
             @functools.wraps(fn)
             def wrapper(*args: Any, **kwargs: Any) -> Any:
-                self.check(tool_name, kwargs)
+                if sig is not None:
+                    bound = sig.bind(*args, **kwargs)
+                    bound.apply_defaults()
+                    call_args = dict(bound.arguments)
+                else:
+                    call_args = dict(kwargs)
+                self.check(tool_name, call_args)
                 return fn(*args, **kwargs)
+
             return wrapper
+
         return decorator
 
 
