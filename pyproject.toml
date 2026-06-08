@@ -22,3 +22,6 @@ Homepage = "https://github.com/MukundaKatta/tool-call-dedup-py"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+tool_call_dedup = ["py.typed"]
